@@ -1,0 +1,43 @@
+name: Build Android APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Generate Android platform
+        run: |
+          flutter create --platforms=android .
+          rm -rf test
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text()
+          if 'android.permission.INTERNET' not in s:
+              s=s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application')
+          p.write_text(s)
+          p=Path('android/app/build.gradle')
+          s=p.read_text().replace('minSdk = flutter.minSdkVersion', 'minSdk = 23')
+          p.write_text(s)
+          PY
+      - name: Get packages
+        run: flutter pub get
+      - name: Build APK
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: THE-LAST-NIGHT-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
